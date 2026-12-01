@@ -14,16 +14,18 @@ PITCH_SCALE = float(os.environ.get("PITCH_SCALE", "1.0"))        # 0 = flat voic
 FPS = int(os.environ.get("FPS", "24"))
 FORMAT = os.environ.get("VIDEO_FORMAT", "portrait")              # portrait (1080x1920) or landscape (1920x1080)
 SILENCE_DB = os.environ.get("SILENCE_DB", "-42dB")               # below this level counts as silence
-# pause after each piece of punctuation (seconds). A comma is a short breath, a full stop is a real stop.
-GAPS = {
-    ",": float(os.environ.get("GAP_COMMA", "0.20")),
-    ";": 0.28, ":": 0.28, "\u2014": 0.30, "\u2013": 0.30, "\u2026": 0.40,
-    ".": float(os.environ.get("GAP_SENTENCE", "0.45")),
-    "\u0964": float(os.environ.get("GAP_SENTENCE", "0.45")),     # Hindi danda
-    "!": float(os.environ.get("GAP_EXCLAIM", "0.40")),
-    "?": float(os.environ.get("GAP_QUESTION", "0.50")),
-}
-PAD_END = float(os.environ.get("PAD_END", "0.16"))               # breathing room at the end of a scene
+# pause after each piece of punctuation (seconds). A comma is a clear breath, a full stop is a real stop.
+# GAP_SCALE stretches or shrinks all of them at once (1.2 = 20% longer pauses, 0.8 = 20% shorter).
+GAP_SCALE = float(os.environ.get("GAP_SCALE", "1.0"))
+GAPS = {k: v * GAP_SCALE for k, v in {
+    ",": float(os.environ.get("GAP_COMMA", "0.32")),
+    ";": 0.40, ":": 0.40, "\u2014": 0.42, "\u2013": 0.42, "\u2026": 0.55,
+    ".": float(os.environ.get("GAP_SENTENCE", "0.65")),
+    "\u0964": float(os.environ.get("GAP_SENTENCE", "0.65")),     # Hindi danda
+    "!": float(os.environ.get("GAP_EXCLAIM", "0.55")),
+    "?": float(os.environ.get("GAP_QUESTION", "0.70")),
+}.items()}
+PAD_END = float(os.environ.get("PAD_END", "0.25"))               # breathing room at the end of a scene
 MAX_INNER_PAUSE = float(os.environ.get("MAX_INNER_PAUSE", "0.35"))  # only dead air longer than this inside one clip is shortened
 CHROMIUM_PATH = os.environ.get("CHROMIUM_PATH")                  # only for local testing
 W, H = (1080, 1920) if FORMAT == "portrait" else (1920, 1080)
