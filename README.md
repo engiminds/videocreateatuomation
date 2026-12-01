@@ -1,0 +1,40 @@
+# Video Renderer (free: edge-tts + Chromium + ffmpeg, runs on GitHub Actions)
+
+Takes the scene plan produced by the "Daily Tech Video Agent" flow and renders an animated, narrated MP4.
+
+## What changed in v2
+- **6 scene types**: `diagram`, `sequence` (sequence diagram), `compare` (A vs B, scale up vs scale out), `analogy` (real life = tech), `stack` (layers), `code` (typed code).
+- **Real vector icons**: all 2,465 Lucide icons are bundled offline in `icons.json` (ISC licence). Any Lucide name works, e.g. `chef-hat`, `cooking-pot`, `database`.
+- **Voice**: each sentence is synthesised separately with its own speed and pitch (driven by the scene's `delivery` tag), then leading/trailing silence and long inner pauses are removed and natural 0.2s gaps are added. Loudness is evened out at the end.
+- Scene length follows the real speech length, so there is no dead air.
+
+## Setup
+Upload everything in this folder to your **public** GitHub repo (keep `.github/workflows/render.yml`). Token and secrets are unchanged.
+
+## Test it
+Actions tab > "Render video" > Run workflow. Paste the contents of `sample_scenes.json` into `scenes_json`, any number for `row_id`. About 6 to 12 minutes later the MP4 appears under Releases.
+Note: GitHub limits workflow inputs to 65,535 characters in total, so keep `scenes_json` compact.
+
+## Local run
+    pip install -r requirements.txt && python -m playwright install chromium
+    python render.py --scenes sample_scenes.json --out out/video.mp4
+Needs ffmpeg installed.
+
+## Options (env vars)
+- `VIDEO_FORMAT` default `portrait` (1080x1920). `landscape` gives 1920x1080.
+- `TTS_VOICE_HI` default `hi-IN-MadhurNeural`. Try `hi-IN-SwaraNeural` for a female voice.
+- `TTS_VOICE_EN` default `en-IN-NeerjaNeural` (only used when a scene has no `narration_tts`).
+- `TTS_RATE_OFFSET` extra speed in percent, default 0.
+- `GAP_SENTENCE` (0.20), `GAP_QUESTION` (0.28), `PAD_END` (0.16), `MAX_INNER_PAUSE` (0.18), `SILENCE_DB` (-42dB): pause tuning.
+- `FPS` default 24.
+
+## Scene format
+Common fields: `type`, `delivery` (hook, normal, question, emphasis, recap, outro), `duration_sec`, `narration_hinglish` (Roman, shown as captions), `narration_tts` (Hindi in Devanagari + English terms, used for the voice), `on_screen_text`, `layer`, `visual`.
+Every `at` is seconds from the scene start; if omitted, items are spaced evenly. Timing is stretched to the real voice length.
+
+- `diagram`: `visual.nodes` `{id,label,icon,x,y,at}` (x,y percent) and `visual.steps`: `link`, `packet`, `highlight`, `message`, `grow` (node,to), `badge` (node,label).
+- `sequence`: `visual.actors` `{id,label,icon}` (max 5), `messages` `{from,to,label,kind:"call"|"return",at}`, `notes` `{actor,label,at}`.
+- `compare`: `visual.left` / `visual.right` `{title,icon,count,grow,hub:{icon,label},badge,bullets[3],color}`.
+- `analogy`: `visual.pairs` (max 4) `{real:{icon,label}, tech:{icon,label}, at}`, optional `real_title`, `tech_title`.
+- `stack`: `visual.layers` (max 6) `{label,detail,icon,at}`, `direction` "down" or "up".
+- `code`: `visual.lines` (max 9, under 34 chars each), `highlight` (1-based line numbers), `title`.
