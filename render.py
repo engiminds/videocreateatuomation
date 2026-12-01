@@ -9,14 +9,22 @@ from playwright.async_api import async_playwright
 HERE = pathlib.Path(__file__).parent.resolve()
 VOICE_HI = os.environ.get("TTS_VOICE_HI", "hi-IN-MadhurNeural")   # natural Hindi voice, reads English words well
 VOICE_EN = os.environ.get("TTS_VOICE_EN", "en-IN-NeerjaNeural")   # fallback when a scene has no Devanagari script
-RATE_OFFSET = int(os.environ.get("TTS_RATE_OFFSET", "0"))        # extra % speed on top of the per-sentence delivery
+RATE_OFFSET = int(os.environ.get("TTS_RATE_OFFSET", "0"))
+PITCH_SCALE = float(os.environ.get("PITCH_SCALE", "1.0"))        # 0 = flat voice, 1 = default, 1.5 = more expressive        # extra % speed on top of the per-sentence delivery
 FPS = int(os.environ.get("FPS", "24"))
 FORMAT = os.environ.get("VIDEO_FORMAT", "portrait")              # portrait (1080x1920) or landscape (1920x1080)
 SILENCE_DB = os.environ.get("SILENCE_DB", "-42dB")               # below this level counts as silence
-GAP_SENTENCE = float(os.environ.get("GAP_SENTENCE", "0.20"))     # natural pause after a sentence
-GAP_QUESTION = float(os.environ.get("GAP_QUESTION", "0.28"))     # slightly longer after a question
+# pause after each piece of punctuation (seconds). A comma is a short breath, a full stop is a real stop.
+GAPS = {
+    ",": float(os.environ.get("GAP_COMMA", "0.20")),
+    ";": 0.28, ":": 0.28, "\u2014": 0.30, "\u2013": 0.30, "\u2026": 0.40,
+    ".": float(os.environ.get("GAP_SENTENCE", "0.45")),
+    "\u0964": float(os.environ.get("GAP_SENTENCE", "0.45")),     # Hindi danda
+    "!": float(os.environ.get("GAP_EXCLAIM", "0.40")),
+    "?": float(os.environ.get("GAP_QUESTION", "0.50")),
+}
 PAD_END = float(os.environ.get("PAD_END", "0.16"))               # breathing room at the end of a scene
-MAX_INNER_PAUSE = float(os.environ.get("MAX_INNER_PAUSE", "0.18"))  # pauses inside a sentence longer than this get cut down to about 0.23s
+MAX_INNER_PAUSE = float(os.environ.get("MAX_INNER_PAUSE", "0.35"))  # only dead air longer than this inside one clip is shortened
 CHROMIUM_PATH = os.environ.get("CHROMIUM_PATH")                  # only for local testing
 W, H = (1080, 1920) if FORMAT == "portrait" else (1920, 1080)
 
@@ -65,32 +73,62 @@ def normalize_scenes(scenes):
 
 
 # ------------------------------------------------------------------ voice
-def split_phrases(text):
-    parts = [p.strip() for p in re.split(r"(?<=[।.!?…])\s+", text.strip()) if p.strip()]
-    merged = []
-    for p in parts:
-        if merged and len(re.sub(r"\W", "", p)) < 8:
-            merged[-1] += " " + p
+SENT_END = set("\u0964.!?")
+CLAUSE_END = set(",;:\u2014\u2013\u2026")
+TRAIL = "\"'\u201d\u2019)]}"
+
+
+def end_mark(piece):
+    """Punctuation character that ends a piece (ignoring closing quotes/brackets), or ''."""
+    s = piece.rstrip().rstrip(TRAIL)
+    return s[-1] if s and (s[-1] in SENT_END or s[-1] in CLAUSE_END) else ""
+
+
+def split_clauses(text):
+    """Split narration at every comma, colon, dash, full stop, ? and ! so each pause is a real, timed pause.
+    The punctuation stays on the clause text, which also gives the voice the right intonation."""
+    raw = [x.strip() for x in re.split(r"(?<=[,;:\u2014\u2013\u2026\u0964.!?])\s+", text.strip()) if x.strip()]
+    pieces = []
+    for x in raw:                      # a piece with no letters at all (e.g. a lone "...") joins the previous one
+        if pieces and not re.search(r"\w", x):
+            pieces[-1] += " " + x
         else:
-            merged.append(p)
-    return merged or [text.strip() or "."]
+            pieces.append(x)
+    clauses, sent_i = [], 0
+    for x in pieces:
+        mark = end_mark(x)
+        clauses.append({"text": x, "end": mark or ".", "sent_i": sent_i})
+        if not mark or mark in SENT_END:
+            sent_i += 1
+    for c in clauses:                  # position of each clause inside its sentence
+        same = [d for d in clauses if d["sent_i"] == c["sent_i"]]
+        c["clause_i"], c["clause_n"] = same.index(c), len(same)
+    return clauses or [{"text": text.strip() or ".", "end": ".", "sent_i": 0, "clause_i": 0, "clause_n": 1}]
 
 
-def prosody(delivery, text, idx, n, scene_i=0):
-    """Rate/pitch for one sentence: scene delivery + rising questions, lively '!' and a falling close."""
+def prosody(delivery, c, scene_i):
+    """Rate/pitch for one clause. The scene's delivery sets the base; the clause then shapes the contour:
+    open clauses lift (the speaker is going on), statements fall at the end, questions rise, exclamations punch,
+    and one-word openers like 'Dekho,' get a little emphasis."""
     rate, pitch = DELIVERY.get(str(delivery or "normal").lower(), DELIVERY["normal"])
-    t = text.strip()
-    if t.endswith("?"):
-        pitch += 5; rate += 1
-    elif t.endswith("!"):
-        pitch += 3; rate += 6
-    if n > 1 and idx == 0:
+    first, last = c["clause_i"] == 0, c["clause_i"] == c["clause_n"] - 1
+    if not last:
+        pitch += 4; rate += 2                      # continuation: stays up, nothing is finished yet
+        if len(c["text"].split()) <= 2:
+            pitch += 4; rate -= 5                  # short opener / discourse marker: slower, brighter
+    elif c["end"] == "?":
+        pitch += 12                                # question: clearly rising
+    elif c["end"] == "!":
+        pitch += 6; rate += 6                      # exclamation: lively
+    else:
+        pitch -= 5; rate -= 4                      # statement: settles down
+    if c["clause_n"] > 1 and first:
         pitch += 2
-    if n > 1 and idx == n - 1:
-        rate -= 4; pitch -= 2
-    seed = scene_i * 3 + idx * 7     # small deterministic wobble per scene/sentence so it never sounds metronomic
-    pitch += seed % 5 - 2
+    seed = scene_i * 3 + c["sent_i"] * 5 + c["clause_i"] * 2   # deterministic wobble so no two sentences match
+    pitch += seed % 7 - 3
     rate += (seed * 2 + 1) % 5 - 2 + RATE_OFFSET
+    pitch = round(pitch * PITCH_SCALE)
+    pitch = max(-30, min(30, pitch)); rate = max(-25, min(30, rate))
     return f"{rate:+d}%", f"{pitch:+d}Hz"
 
 
@@ -109,12 +147,11 @@ async def synth(text, voice, rate, pitch, out):
 
 
 def clean_clip(src, dst, gap):
-    """Trim leading/trailing silence, shorten long inner pauses, then add one exact natural gap."""
-    sil = f"start_periods=1:start_threshold={SILENCE_DB}:start_silence=0.02"
-    af = (f"silenceremove={sil},areverse,"
+    """Trim the TTS dead air at both ends (and any very long gap inside), then add exactly `gap` seconds of silence."""
+    af = (f"silenceremove=start_periods=1:start_threshold={SILENCE_DB}:start_silence=0.02,areverse,"
           f"silenceremove=start_periods=1:start_threshold={SILENCE_DB}:start_silence=0.04,areverse,"
           f"silenceremove=stop_periods=-1:stop_duration={MAX_INNER_PAUSE}:stop_threshold={SILENCE_DB}:stop_silence=0.05,"
-          f"apad=pad_dur={gap:.3f}")
+          f"apad=pad_dur={max(gap - 0.05, 0.0):.3f}")   # ffmpeg keeps ~0.05s of tail, so subtract it
     run(["ffmpeg", "-y", "-i", str(src), "-af", af, "-ar", "44100", "-ac", "2", str(dst)])
 
 
@@ -125,16 +162,15 @@ async def make_voice(scenes, work):
         voice = VOICE_HI if tts_text else VOICE_EN
         if not tts_text:
             print(f"scene {i + 1}: no narration_tts, using {VOICE_EN} on the Roman text", flush=True)
-        phrases = split_phrases(text)
+        clauses = split_clauses(text)
         lst = work / f"scene_{i:02d}_list.txt"
         with open(lst, "w") as fh:
-            for j, ph in enumerate(phrases):
+            for j, c in enumerate(clauses):
                 raw = work / f"p_{i:02d}_{j:02d}.mp3"
                 wav = work / f"p_{i:02d}_{j:02d}.wav"
-                rate, pitch = prosody(sc.get("delivery"), ph, j, len(phrases), i)
-                await synth(ph, voice, rate, pitch, str(raw))
-                last = j == len(phrases) - 1
-                gap = PAD_END if last else (GAP_QUESTION if ph.endswith("?") else GAP_SENTENCE)
+                rate, pitch = prosody(sc.get("delivery"), c, i)
+                await synth(c["text"], voice, rate, pitch, str(raw))
+                gap = PAD_END if j == len(clauses) - 1 else GAPS.get(c["end"], GAPS["."])
                 clean_clip(raw, wav, gap)
                 fh.write(f"file '{wav.resolve()}'\n")
         seg = work / f"seg_{i:02d}.wav"
@@ -143,7 +179,7 @@ async def make_voice(scenes, work):
         sc["_seg"] = str(seg)
         sc["_total"] = max(total, 2.4)
         sc["caption_sec"] = max(total - PAD_END, 1.0)
-        print(f"scene {i + 1} [{sc['type']}/{sc.get('delivery', 'normal')}]: {len(phrases)} sentences, {total:.1f}s", flush=True)
+        print(f"scene {i + 1} [{sc['type']}/{sc.get('delivery', 'normal')}]: {len(clauses)} clauses, {total:.1f}s", flush=True)
 
 
 def build_audio(scenes, work):

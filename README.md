@@ -5,7 +5,7 @@ Takes the scene plan produced by the "Daily Tech Video Agent" flow and renders a
 ## What changed in v2
 - **6 scene types**: `diagram`, `sequence` (sequence diagram), `compare` (A vs B, scale up vs scale out), `analogy` (real life = tech), `stack` (layers), `code` (typed code).
 - **Real vector icons**: all 2,465 Lucide icons are bundled offline in `icons.json` (ISC licence). Any Lucide name works, e.g. `chef-hat`, `cooking-pot`, `database`.
-- **Voice**: each sentence is synthesised separately with its own speed and pitch (driven by the scene's `delivery` tag), then leading/trailing silence and long inner pauses are removed and natural 0.2s gaps are added. Loudness is evened out at the end.
+- **Voice**: the narration is split at every comma, colon, full stop, `?` and `!`. Each clause is synthesised separately with its own speed and pitch (open clauses lift, statements fall, questions rise, exclamations punch), TTS dead air is trimmed, and an exact pause that matches the punctuation is added (comma short, full stop longer). Loudness is evened out at the end. Good punctuation in the script now directly means good pacing.
 - Scene length follows the real speech length, so there is no dead air.
 
 ## Setup
@@ -25,7 +25,8 @@ Needs ffmpeg installed.
 - `TTS_VOICE_HI` default `hi-IN-MadhurNeural`. Try `hi-IN-SwaraNeural` for a female voice.
 - `TTS_VOICE_EN` default `en-IN-NeerjaNeural` (only used when a scene has no `narration_tts`).
 - `TTS_RATE_OFFSET` extra speed in percent, default 0.
-- `GAP_SENTENCE` (0.20), `GAP_QUESTION` (0.28), `PAD_END` (0.16), `MAX_INNER_PAUSE` (0.18), `SILENCE_DB` (-42dB): pause tuning.
+- Pauses follow the punctuation (seconds): `GAP_COMMA` 0.20, `GAP_SENTENCE` 0.45 (full stop and danda), `GAP_QUESTION` 0.50, `GAP_EXCLAIM` 0.40, `PAD_END` 0.16 at the end of a scene. `MAX_INNER_PAUSE` 0.35 and `SILENCE_DB` -42dB control the dead-air trimming.
+- `PITCH_SCALE` default 1.0: how expressive the voice is. 0 = flat, 1.5 = more expressive. Try 1.3 if it still sounds flat.
 - `FPS` default 24.
 
 ## Scene format
