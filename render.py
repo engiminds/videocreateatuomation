@@ -257,6 +257,11 @@ async def main():
     run(["ffmpeg", "-y", "-framerate", str(FPS), "-i", str(frames / "%06d.jpg"), "-i", str(audio),
          "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "medium", "-crf", "20",
          "-c:a", "aac", "-b:a", "160k", "-movflags", "+faststart", "-shortest", str(out)])
+    # small preview (a few MB) for the Telegram approval message: bots and the automation tool handle small files best
+    pw = 540 if FORMAT == "portrait" else 960
+    run(["ffmpeg", "-y", "-i", str(out), "-vf", f"scale={pw}:-2", "-c:v", "libx264", "-preset", "veryfast",
+         "-crf", os.environ.get("PREVIEW_CRF", "28"), "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "64k",
+         "-movflags", "+faststart", str(out.parent / "preview.mp4")])
     thumb_idx = min(total_frames - 1, int(FPS * 4))
     shutil.copy(frames / f"{thumb_idx:06d}.jpg", out.parent / "thumb.jpg")
     secs = sum(s["_total"] for s in scenes)

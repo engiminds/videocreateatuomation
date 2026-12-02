@@ -56,6 +56,6 @@ jobs:
           IN_TAG: ${{ inputs.release_tag }}
         run: |
           TAG="${IN_TAG:-video-${ROW_ID}-${GITHUB_RUN_ID}}"
-          gh release create "$TAG" out/video.mp4 out/thumb.jpg --title "$TITLE" --notes "Auto-rendered preview for pipeline row ${ROW_ID}"
+          gh release create "$TAG" out/preview.mp4 out/video.mp4 out/thumb.jpg --title "$TITLE" --notes "Auto-rendered preview for pipeline row ${ROW_ID}"
           echo "video_url=https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/video.mp4" >> "$GITHUB_OUTPUT"
           echo "thumb_url=https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/thumb.jpg" >> "$GITHUB_OUTPUT"
