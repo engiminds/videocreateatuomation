@@ -189,7 +189,7 @@ function sceneDiagram(v, t, d, k) {
   const nodes = v.nodes || [], steps = v.steps || [];
   const pos = {};
   nodes.forEach((n) => { pos[n.id] = { x: (clamp(n.x, 10, 90) / 100) * W, y: AY + (clamp(n.y, 8, 92) / 100) * AH }; });
-  const CARD = (PORTRAIT ? 190 : 170) * S, R = CARD * 0.62;
+  const CARD = (PORTRAIT ? 190 : 170) * S * (nodes.length <= 1 ? 1.7 : (nodes.length === 2 ? 1.25 : 1)), R = CARD * 0.62;
   const active = {}, grow = {}, badges = [];
   steps.forEach((s) => { s._st = (s.at || 0) * k; });
   steps.forEach((s) => {
@@ -378,19 +378,19 @@ function sceneAnalogy(v, t, d, k) {
   chip(String(v.tech_title || 'TECH').toUpperCase(), rx, AY - 6 * S, 24 * S, 'rgba(56,189,248,0.2)', '#7dd3fc', 700);
   ctx.restore();
   const top = AY + 40 * S, rowH = (AH - 40 * S) / n;
-  const cs = Math.min(rowH * 0.62, (PORTRAIT ? 160 : 150) * S);
+  const cs = n === 1 ? Math.min(rowH * 0.5, (PORTRAIT ? 300 : 260) * S) : Math.min(rowH * 0.62, (PORTRAIT ? 160 : 150) * S), lblS = n === 1 ? 40 * S : 26 * S;
   pairs.forEach((pr, i) => {
     const cy = top + rowH * (i + 0.5) - 8 * S, t0 = pr._t;
     const p1 = easeBack(clamp((t - t0) / 0.5)), pa = easeOut(clamp((t - t0 - 0.5) / 0.55)), p2 = easeBack(clamp((t - t0 - 1.0) / 0.5));
     const dim = p2 > 0.8 ? 0.82 : 1;
     ctx.save(); ctx.globalAlpha = dim;
-    card(lx, cy, cs, (pr.real || {}).icon, '#fbbf24', p1, p1 > 0 && p2 <= 0, (pr.real || {}).label, 26 * S);
+    card(lx, cy, cs, (pr.real || {}).icon, '#fbbf24', p1, p1 > 0 && p2 <= 0, (pr.real || {}).label, lblS);
     ctx.restore();
     if (pa > 0) {
       drawArrow(lx + cs * 0.62, cy, rx - cs * 0.62, cy, pa, '#e2e8f0', true, 6);
       if (pa > 0.7) chip('=', W / 2, cy - 36 * S, 30 * S, '#fde047', '#0a0f1f', 800);
     }
-    card(rx, cy, cs, (pr.tech || {}).icon, '#38bdf8', p2, p2 > 0 && p2 < 1.05, (pr.tech || {}).label, 26 * S);
+    card(rx, cy, cs, (pr.tech || {}).icon, '#38bdf8', p2, p2 > 0 && p2 < 1.05, (pr.tech || {}).label, lblS);
   });
 }
 

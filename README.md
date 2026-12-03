@@ -12,6 +12,8 @@ Takes the scene plan produced by the "Daily Tech Video Agent" flow and renders a
 Upload everything in this folder to your **public** GitHub repo (keep `.github/workflows/render.yml`). Token and secrets are unchanged.
 
 ## Test it
+Each render now produces `video.mp4` (full quality, for YouTube and Instagram), `preview.mp4` (about 540 px wide, small, for the Telegram approval) and `thumb.jpg`.
+
 Actions tab > "Render video" > Run workflow. Paste the contents of `sample_scenes.json` into `scenes_json`, any number for `row_id`. About 6 to 12 minutes later the MP4 appears under Releases.
 Note: GitHub limits workflow inputs to 65,535 characters in total, so keep `scenes_json` compact.
 
@@ -25,7 +27,7 @@ Needs ffmpeg installed.
 - `TTS_VOICE_HI` default `hi-IN-MadhurNeural`. Try `hi-IN-SwaraNeural` for a female voice.
 - `TTS_VOICE_EN` default `en-IN-NeerjaNeural` (only used when a scene has no `narration_tts`).
 - `TTS_RATE_OFFSET` extra speed in percent, default 0.
-- Pauses follow the punctuation (seconds): `GAP_COMMA` 0.20, `GAP_SENTENCE` 0.45 (full stop and danda), `GAP_QUESTION` 0.50, `GAP_EXCLAIM` 0.40, `PAD_END` 0.16 at the end of a scene. `MAX_INNER_PAUSE` 0.35 and `SILENCE_DB` -42dB control the dead-air trimming.
+- Pauses follow the punctuation (seconds): `GAP_COMMA` 0.32, `GAP_SENTENCE` 0.65 (full stop and danda), `GAP_QUESTION` 0.70, `GAP_EXCLAIM` 0.55, `PAD_END` 0.25 at the end of a scene. `GAP_SCALE` (default 1.0) multiplies all of them: 1.2 = 20% longer pauses. `MAX_INNER_PAUSE` 0.35 and `SILENCE_DB` -42dB control the dead-air trimming.
 - `PITCH_SCALE` default 1.0: how expressive the voice is. 0 = flat, 1.5 = more expressive. Try 1.3 if it still sounds flat.
 - `FPS` default 24.
 
